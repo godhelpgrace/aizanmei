@@ -6,16 +6,23 @@ import Link from "next/link";
 import { fetcher, PaginatedResponse, Sheet } from "@/lib/api";
 import { CheckIcon, PlusIcon } from "lucide-react";
 import { usePresentationQueueStore } from "@/stores/presentationQueueStore";
+import { PresentationPanel } from "@/components/presentation/PresentationPanel";
 
 const LETTERS = ["#", ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))];
+const CATEGORIES = ["五线谱", "和弦谱", "吉他谱", "贝斯谱", "鼓谱", "简谱"];
 
 export default function SheetListPage() {
   const [letter, setLetter] = useState("");
+  const [category, setCategory] = useState("");
+  const [draftQ, setDraftQ] = useState("");
+  const [q, setQ] = useState("");
   const { addItem, removeItem, items: presentationItems } = usePresentationQueueStore();
 
   const { data, isLoading } = useSWR<PaginatedResponse<Sheet>>(
     `/sheets?${new URLSearchParams({
       limit: "500",
+      ...(q ? { q } : {}),
+      ...(category ? { category } : {}),
       ...(letter ? { letter } : {}),
     })}`,
     fetcher
@@ -97,6 +104,44 @@ export default function SheetListPage() {
     <div className="min-h-screen pb-28">
       <div className="max-w-7xl mx-auto pt-0 pb-4">
         <div className="bg-[var(--card-bg)] rounded-xl border border-[var(--border)] p-5 mb-5 space-y-4">
+          <div className="flex gap-3">
+            <input
+              value={draftQ}
+              onChange={(e) => setDraftQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") setQ(draftQ.trim());
+              }}
+              placeholder="搜索歌名/歌手..."
+              className="flex-1 rounded-xl border border-[var(--border)] bg-transparent px-4 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+            />
+            <button type="button" onClick={() => setQ(draftQ.trim())} className="btn-brand px-5 text-sm">
+              搜索
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-[var(--muted)]">分类：</span>
+            <button
+              onClick={() => setCategory("")}
+              className={`px-3 py-1 text-sm rounded-full transition-colors ${
+                category === "" ? "bg-[var(--brand)] text-white" : "text-[var(--muted)] hover:bg-[var(--border)]"
+              }`}
+            >
+              全部
+            </button>
+            {CATEGORIES.map((item) => (
+              <button
+                key={item}
+                onClick={() => setCategory(category === item ? "" : item)}
+                className={`px-3 py-1 text-sm rounded-full transition-colors ${
+                  category === item ? "bg-[var(--brand)] text-white" : "text-[var(--muted)] hover:bg-[var(--border)]"
+                }`}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-bold text-[var(--muted)]">首字母：</span>
             <button
@@ -193,6 +238,7 @@ export default function SheetListPage() {
           </div>
         )}
       </div>
+      <PresentationPanel />
     </div>
   );
 }

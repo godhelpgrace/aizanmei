@@ -5,6 +5,10 @@ import { fetcher, SongListItem, api, Song } from "@/lib/api";
 import { useState } from "react";
 import { Trash2, Search, Edit, FileText, Music, X, Loader2 } from "lucide-react";
 
+const LANGUAGES = ["", "国语", "粤语", "英语", "闽南语", "韩语", "日语"];
+const STYLES = ["赞美", "敬拜", "祷告", "复兴", "圣诞", "福音", "安静", "宣告"];
+const RHYTHMS = ["抒情", "中板", "快板", "摇滚", "民谣", "进行曲"];
+
 export default function AdminSongsPage() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -168,6 +172,11 @@ function SongDetailsModal({ song, onClose, onUpdate }: { song: Song; onClose: ()
     const [lrc, setLrc] = useState(song.lyrics_lrc || "");
     const [txt, setTxt] = useState(song.lyrics_text || "");
     const [savingLyrics, setSavingLyrics] = useState(false);
+    const [savingMeta, setSavingMeta] = useState(false);
+    const [language, setLanguage] = useState(song.language || "");
+    const [style, setStyle] = useState((song.tags || []).find((tag) => STYLES.includes(tag)) || "");
+    const [rhythm, setRhythm] = useState((song.tags || []).find((tag) => RHYTHMS.includes(tag)) || "");
+    const [otherTags, setOtherTags] = useState((song.tags || []).filter((tag) => !STYLES.includes(tag) && !RHYTHMS.includes(tag)).join("、"));
     const [sheetId, setSheetId] = useState("");
     const [associating, setAssociating] = useState(false);
 
@@ -181,6 +190,30 @@ function SongDetailsModal({ song, onClose, onUpdate }: { song: Song; onClose: ()
             alert("更新失败");
         } finally {
             setSavingLyrics(false);
+        }
+    };
+
+    const saveMeta = async () => {
+        setSavingMeta(true);
+        try {
+            const mergedTags = [
+                style,
+                rhythm,
+                ...otherTags
+                    .split(/[、,，\s]+/)
+                    .map((tag) => tag.trim())
+                    .filter(Boolean),
+            ];
+            await api.admin.updateSongMeta(song.id, {
+                language: language || undefined,
+                tags: Array.from(new Set(mergedTags)),
+            });
+            onUpdate();
+            alert("分类已更新");
+        } catch (e) {
+            alert("分类保存失败: " + (e as Error).message);
+        } finally {
+            setSavingMeta(false);
         }
     };
 
@@ -251,7 +284,64 @@ function SongDetailsModal({ song, onClose, onUpdate }: { song: Song; onClose: ()
                         <div><span className="text-[var(--muted)]">ID:</span> <code className="text-xs bg-[var(--input-bg)] px-1 rounded">{song.id}</code></div>
                     </div>
 
-                    {/* Lyrics */}
+                    <div className="space-y-3">
+                        <h4 className="font-semibold">歌曲分类</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="space-y-2">
+                                <label className="text-xs text-[var(--muted)]">语种</label>
+                                <select
+                                    value={language}
+                                    onChange={(e) => setLanguage(e.target.value)}
+                                    className="w-full h-10 px-3 rounded border border-[var(--border)] bg-[var(--input-bg)]"
+                                >
+                                    {LANGUAGES.map((item) => (
+                                        <option key={item || "empty"} value={item}>
+                                            {item || "未设置"}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="space-y-2">
+                                <label className="text-xs text-[var(--muted)]">风格</label>
+                                <select
+                                    value={style}
+                                    onChange={(e) => setStyle(e.target.value)}
+                                    className="w-full h-10 px-3 rounded border border-[var(--border)] bg-[var(--input-bg)]"
+                                >
+                                    <option value="">未设置</option>
+                                    {STYLES.map((item) => (
+                                        <option key={item} value={item}>{item}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="space-y-2">
+                                <label className="text-xs text-[var(--muted)]">节奏</label>
+                                <select
+                                    value={rhythm}
+                                    onChange={(e) => setRhythm(e.target.value)}
+                                    className="w-full h-10 px-3 rounded border border-[var(--border)] bg-[var(--input-bg)]"
+                                >
+                                    <option value="">未设置</option>
+                                    {RHYTHMS.map((item) => (
+                                        <option key={item} value={item}>{item}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-xs text-[var(--muted)]">其它标签</label>
+                            <input
+                                value={otherTags}
+                                onChange={(e) => setOtherTags(e.target.value)}
+                                placeholder="多个标签用 顿号 / 逗号 / 空格 分隔"
+                                className="w-full h-10 px-3 rounded border border-[var(--border)] bg-[var(--input-bg)]"
+                            />
+                        </div>
+                        <button onClick={saveMeta} disabled={savingMeta} className="btn-brand text-xs px-3 py-1.5">
+                            {savingMeta ? "保存中..." : "保存分类"}
+                        </button>
+                    </div>
+
                     <div className="space-y-3">
                         <h4 className="font-semibold flex items-center gap-2"><FileText size={16} /> 歌词管理</h4>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

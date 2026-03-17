@@ -17,6 +17,9 @@ from app.models.models import (
     UserFavorite,
     Sheet,
     SheetStatus,
+    Playlist,
+    PlaylistSong,
+    Video,
 )
 from app.schemas.schemas import SongOut, SongListItem, SongListResponse, PaginationMeta
 import aiohttp
@@ -177,6 +180,8 @@ async def get_song(song_id: str, db: AsyncSession = Depends(get_db)):
     
     if data.get("audio_url") and "minio:9000" in data["audio_url"]:
         data["audio_url"] = data["audio_url"].replace("minio:9000", "localhost:9000")
+    data["download_allowed"] = bool(data.get("allow_download"))
+    data["cover_url"] = song.album.cover_url if song.album else None
 
     # Add approved sheets to response
     approved_sheets = [s for s in song.sheets if s.status.value == "approved"]
@@ -193,6 +198,68 @@ async def get_song(song_id: str, db: AsyncSession = Depends(get_db)):
             if sheet.file_urls and len(sheet.file_urls) > 0:
                 sheet_data["thumbnail_url"] = sheet.file_urls[0].get("url")
             data["sheets"].append(sheet_data)
+
+    video_query = await db.execute(
+        select(Video)
+        .where(
+            Video.is_active == True,
+            or_(
+                Video.artist_id == song.artist_id,
+                Video.title.ilike(f"%{song.title}%"),
+            )
+        )
+        .order_by(Video.recommend_weight.desc(), Video.view_count.desc(), Video.created_at.desc())
+        .limit(8)
+        .options(selectinload(Video.artist))
+    )
+    related_videos = video_query.scalars().all()
+    data["videos"] = [
+        {
+            "id": video.id,
+            "title": video.title,
+            "category": video.category,
+            "thumbnail_url": video.thumbnail_url,
+            "video_url": video.video_url,
+            "embed_url": video.embed_url,
+            "view_count": video.view_count,
+            "artist": {
+                "id": video.artist.id,
+                "name": video.artist.name,
+                "song_count": 0,
+                "created_at": video.artist.created_at,
+            } if video.artist else None,
+        }
+        for video in related_videos
+    ]
+
+    playlist_rows = (
+        await db.execute(
+            select(Playlist)
+            .join(PlaylistSong, PlaylistSong.playlist_id == Playlist.id)
+            .where(
+                PlaylistSong.song_id == song.id,
+                Playlist.is_active == True,
+            )
+            .order_by(Playlist.recommend_weight.desc(), Playlist.created_at.desc())
+            .limit(6)
+        )
+    ).scalars().all()
+    data["related_playlists"] = [
+        {
+            "id": playlist.id,
+            "title": playlist.title,
+            "cover_url": playlist.cover_url,
+            "song_count": 0,
+            "play_count": playlist.play_count,
+            "like_count": playlist.like_count,
+            "is_official": playlist.is_official,
+            "status": playlist.status.value if playlist.status else "approved",
+        }
+        for playlist in playlist_rows
+    ]
+
+    data["related_sheets"] = data.get("sheets", [])[:6]
+    data["related_videos"] = data["videos"][:6]
 
     await cache_set(cache_key, data, ttl=300)
     return data

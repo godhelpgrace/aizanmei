@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR from "swr";
-import { fetcher, Song, API_BASE } from "@/lib/api";
+import { fetcher, Song, API_BASE, api } from "@/lib/api";
 import { usePlayerStore } from "@/stores/playerStore";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { LyricsViewer } from "@/components/lyrics/LyricsViewer";
@@ -9,9 +9,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   PlayIcon, PauseIcon, HeartIcon, DownloadIcon,
-  MusicIcon, FileTextIcon, VideoIcon, ListMusicIcon,
+  MusicIcon, FileTextIcon, VideoIcon, ListMusicIcon, Share2Icon, StarIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { AddToPlaylistModal } from "@/components/songs/AddToPlaylistModal";
+import { toast } from "react-hot-toast";
 
 export default function SongDetailPage() {
   const params = useParams<{ id: string }>();
@@ -19,6 +21,7 @@ export default function SongDetailPage() {
   const { data: song, isLoading } = useSWR<Song>(id ? `/songs/${id}` : null, fetcher);
   const { currentSong, isPlaying, setQueue, togglePlay } = usePlayerStore();
   const [activeTab, setActiveTab] = useState<"lyrics" | "sheets" | "videos">("lyrics");
+  const [playlistOpen, setPlaylistOpen] = useState(false);
 
   const isCurrent = currentSong()?.id === id;
 
@@ -35,16 +38,35 @@ export default function SongDetailPage() {
   );
 
   if (!id || !song) return <p className="text-center py-20 text-[var(--muted)]">歌曲不存在</p>;
+  const coverUrl = song.cover_url || song.album?.cover_url || "";
 
   const handlePlay = () => {
     if (isCurrent) togglePlay();
     else setQueue([song], 0);
   };
 
+  const handleFavorite = async () => {
+    try {
+      await api.post(`/actions/favorite/song/${song.id}`);
+      toast.success("已收藏");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "收藏失败");
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success("链接已复制");
+    } catch {
+      toast.error("复制链接失败");
+    }
+  };
+
   const TABS = [
     { key: "lyrics", label: "歌词", icon: MusicIcon, disabled: !song.has_lrc && !song.has_lyrics_text },
     { key: "sheets", label: "歌谱", icon: FileTextIcon, disabled: !song.has_sheet },
-    { key: "videos", label: "视频", icon: VideoIcon, disabled: !(song.videos?.length) },
+    { key: "videos", label: "视频", icon: VideoIcon, disabled: !(song.videos?.length || song.related_videos?.length) },
   ] as const;
 
   const presentationUrl = song.has_sheet || song.has_lyrics_text
@@ -57,7 +79,7 @@ export default function SongDetailPage() {
       <div className="flex flex-col md:flex-row gap-6">
         <div className="relative w-48 h-48 md:w-56 md:h-56 rounded-2xl overflow-hidden shadow-2xl shrink-0">
           <SafeImage
-            src={song.cover_url || ""} fallback="/defaults/album-cover.svg"
+            src={coverUrl} fallback="/defaults/album-cover.svg"
             fill alt={song.title} className="object-cover"
           />
         </div>
@@ -98,16 +120,44 @@ export default function SongDetailPage() {
               </Link>
             )}
 
-            <button className="btn-ghost p-2.5 rounded-full border border-[var(--border)]">
+            <button
+              type="button"
+              onClick={() => setPlaylistOpen(true)}
+              className="btn-ghost flex items-center gap-2 px-4 py-2.5 rounded-full border border-[var(--border)]"
+            >
+              <ListMusicIcon size={16} />
+              加入歌单
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleFavorite()}
+              className="btn-ghost p-2.5 rounded-full border border-[var(--border)]"
+            >
               <HeartIcon size={18} />
             </button>
 
-            {song.download_allowed && (
+            {(song.download_allowed || song.allow_download) && (
               <a href={`${API_BASE}/songs/${song.id}/download`}
                 className="btn-ghost p-2.5 rounded-full border border-[var(--border)]">
                 <DownloadIcon size={18} />
               </a>
             )}
+
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              className="btn-ghost p-2.5 rounded-full border border-[var(--border)]"
+            >
+              <Share2Icon size={18} />
+            </button>
+
+            <Link
+              href={`/feedback?type=suggestion&target_type=song&target_id=${song.id}`}
+              className="btn-ghost p-2.5 rounded-full border border-[var(--border)]"
+            >
+              <StarIcon size={18} />
+            </Link>
           </div>
 
           <div className="flex gap-2 flex-wrap">
@@ -142,6 +192,7 @@ export default function SongDetailPage() {
       {activeTab === "lyrics" && (
         <LyricsViewer
           lrcUrl={song.lrc_url}
+          lyricsLrc={song.lyrics_lrc}
           lyricsText={song.lyrics_text}
           songId={song.id}
           songTitle={song.title}
@@ -189,9 +240,9 @@ export default function SongDetailPage() {
         </div>
       )}
 
-      {activeTab === "videos" && song.videos && (
+      {activeTab === "videos" && (song.videos || song.related_videos) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {song.videos.map((video) => (
+          {(song.videos || song.related_videos || []).map((video) => (
             <Link key={video.id} href={`/video/${video.id}`}
               className="block rounded-xl overflow-hidden card-bg border border-[var(--border)] hover:border-[var(--brand)] transition-colors">
               <div className="relative aspect-video bg-black">
@@ -211,6 +262,55 @@ export default function SongDetailPage() {
           ))}
         </div>
       )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <section className="card-bg rounded-2xl border border-[var(--border)] p-5">
+          <h2 className="text-base font-semibold mb-3">相关歌单</h2>
+          <div className="space-y-2">
+            {(song.related_playlists || []).length > 0 ? (
+              song.related_playlists?.map((playlist) => (
+                <Link key={playlist.id} href={`/box/${playlist.id}`} className="block text-sm hover:text-[var(--brand)]">
+                  {playlist.title}
+                </Link>
+              ))
+            ) : (
+              <p className="text-sm text-[var(--muted)]">暂无相关歌单</p>
+            )}
+          </div>
+        </section>
+
+        <section className="card-bg rounded-2xl border border-[var(--border)] p-5">
+          <h2 className="text-base font-semibold mb-3">相关歌谱</h2>
+          <div className="space-y-2">
+            {(song.related_sheets || []).length > 0 ? (
+              song.related_sheets?.map((sheet) => (
+                <Link key={sheet.id} href={`/tab/${sheet.id}`} className="block text-sm hover:text-[var(--brand)]">
+                  {sheet.title}
+                </Link>
+              ))
+            ) : (
+              <p className="text-sm text-[var(--muted)]">暂无相关歌谱</p>
+            )}
+          </div>
+        </section>
+
+        <section className="card-bg rounded-2xl border border-[var(--border)] p-5">
+          <h2 className="text-base font-semibold mb-3">相关视频</h2>
+          <div className="space-y-2">
+            {(song.related_videos || []).length > 0 ? (
+              song.related_videos?.map((video) => (
+                <Link key={video.id} href={`/video/${video.id}`} className="block text-sm hover:text-[var(--brand)]">
+                  {video.title}
+                </Link>
+              ))
+            ) : (
+              <p className="text-sm text-[var(--muted)]">暂无相关视频</p>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <AddToPlaylistModal song={song} isOpen={playlistOpen} onClose={() => setPlaylistOpen(false)} />
     </div>
   );
 }

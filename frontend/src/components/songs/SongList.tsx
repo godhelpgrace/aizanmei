@@ -1,30 +1,40 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { SongListItem, api } from "@/lib/api";
 import { usePlayerStore } from "@/stores/playerStore";
-import { usePresentationQueueStore } from "@/stores/presentationQueueStore";
-import { PlayIcon, PauseIcon, DownloadIcon, ListPlusIcon, CheckIcon, PlusIcon, Heart, Star, ListMusic } from "lucide-react";
+import { PlayIcon, PauseIcon, DownloadIcon, ListPlusIcon, Heart, Star, ListMusic } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { toast } from "react-hot-toast";
 import { AddToPlaylistModal } from "./AddToPlaylistModal";
 
 interface SongListProps {
   songs: SongListItem[];
   showAlbum?: boolean;
+  enableBulkActions?: boolean;
 }
 
-export function SongList({ songs, showAlbum = true }: SongListProps) {
+export function SongList({ songs, showAlbum = true, enableBulkActions = false }: SongListProps) {
   const { currentSong, isPlaying, setQueue, togglePlay, appendToQueue } = usePlayerStore();
-  const { addItem, items: presentationItems } = usePresentationQueueStore();
   const current = currentSong();
   
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedSong, setSelectedSong] = useState<SongListItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Local state for optimistic updates
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
   const [favMap, setFavMap] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setSelectedIds((prev) => prev.filter((id) => songs.some((song) => song.id === id)));
+  }, [songs]);
+
+  const selectedSongs = useMemo(
+    () => songs.filter((song) => selectedIds.includes(song.id)),
+    [selectedIds, songs]
+  );
+  const allSelected = songs.length > 0 && selectedIds.length === songs.length;
 
   const handlePlay = (song: SongListItem, index: number) => {
     if (current?.id === song.id) {
@@ -88,18 +98,87 @@ export function SongList({ songs, showAlbum = true }: SongListProps) {
     setModalOpen(true);
   };
 
-  const handleAddToPresentation = (e: React.MouseEvent, song: SongListItem) => {
-    e.stopPropagation();
-    addItem(song);
-    toast.success("已加入演示列表");
+  const toggleBulk = (songId: string, checked: boolean) => {
+    setSelectedIds((prev) => {
+      if (checked) return prev.includes(songId) ? prev : [...prev, songId];
+      return prev.filter((id) => id !== songId);
+    });
+  };
+
+  const playSelected = () => {
+    const playable = selectedSongs.filter((song) => song.has_audio && song.audio_url);
+    if (!playable.length) {
+      toast.error("请选择可播放歌曲");
+      return;
+    }
+    setQueue(playable, 0);
+    toast.success(`开始播放 ${playable.length} 首歌曲`);
+  };
+
+  const appendSelected = () => {
+    const playable = selectedSongs.filter((song) => song.has_audio && song.audio_url);
+    if (!playable.length) {
+      toast.error("请选择可播放歌曲");
+      return;
+    }
+    playable.forEach((song) => appendToQueue(song));
+    toast.success(`已加入列表 ${playable.length} 首`);
   };
 
   return (
     <>
     <div className="bg-[var(--card-bg)] rounded-xl shadow-sm border border-[var(--border)] overflow-hidden">
+      {enableBulkActions && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--border)] bg-[var(--background)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedIds(songs.map((song) => song.id))}
+              className="px-3 py-1.5 text-xs rounded-lg bg-white/60 border border-[var(--border)] hover:border-[var(--brand)]"
+            >
+              全选
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="px-3 py-1.5 text-xs rounded-lg bg-white/60 border border-[var(--border)] hover:border-[var(--brand)]"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={playSelected}
+              className="px-3 py-1.5 text-xs rounded-lg bg-[var(--brand)] text-white"
+            >
+              批量播放
+            </button>
+            <button
+              type="button"
+              onClick={appendSelected}
+              className="px-3 py-1.5 text-xs rounded-lg bg-white/60 border border-[var(--border)] hover:border-[var(--brand)]"
+            >
+              批量加入列表
+            </button>
+          </div>
+          <span className="text-xs text-[var(--muted)]">
+            已选 {selectedIds.length} / {songs.length}
+          </span>
+        </div>
+      )}
       <table className="w-full text-left">
         <thead className="bg-[var(--background)] text-[var(--muted)] text-sm border-b border-[var(--border)]">
           <tr>
+            {enableBulkActions && (
+              <th className="py-3 px-4 font-normal w-12 text-center">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={(e) => setSelectedIds(e.target.checked ? songs.map((song) => song.id) : [])}
+                  className="accent-[var(--brand)]"
+                  aria-label="全选歌曲"
+                />
+              </th>
+            )}
             <th className="py-3 px-4 font-normal w-12 text-center">#</th>
             <th className="py-3 px-4 font-normal w-1/2">歌曲标题</th>
             <th className="py-3 px-4 font-normal hidden sm:table-cell w-1/5">歌手</th>
@@ -133,6 +212,18 @@ export function SongList({ songs, showAlbum = true }: SongListProps) {
               <tr key={song.id} 
                   className={`group hover:bg-[var(--background)] transition-colors duration-150 cursor-pointer ${isCurrent ? "bg-brand/5" : ""}`}
                   onDoubleClick={() => handlePlay(song, i)}>
+                {enableBulkActions && (
+                  <td className="py-3 px-4 text-center">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(song.id)}
+                      onChange={(e) => toggleBulk(song.id, e.target.checked)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="accent-[var(--brand)]"
+                      aria-label={`选择 ${song.title}`}
+                    />
+                  </td>
+                )}
                 {/* Index / Play Button */}
                 <td className="py-3 px-4 text-center">
                   <div className="w-8 h-8 flex items-center justify-center mx-auto text-sm text-[var(--muted)]">
@@ -186,24 +277,6 @@ export function SongList({ songs, showAlbum = true }: SongListProps) {
                                     title="加入播放队列">
                                     <ListPlusIcon size={16} />
                                 </button>
-                                <button 
-                                    onClick={(e) => openAddToPlaylist(e, song)}
-                                    className="p-1.5 text-[var(--muted)] hover:text-[var(--brand)] hover:bg-[var(--hover-bg)] rounded-full transition-colors" 
-                                    title="添加到歌单">
-                                    <ListMusic size={16} />
-                                </button>
-                                <button 
-                                    onClick={(e) => handleLike(e, song)}
-                                    className={`p-1.5 rounded-full transition-colors ${isLiked ? "text-red-500 hover:text-red-600 bg-red-50" : "text-[var(--muted)] hover:text-[var(--brand)] hover:bg-[var(--hover-bg)]"}`}
-                                    title={isLiked ? "取消点赞" : "点赞"}>
-                                    <Heart size={16} fill={isLiked ? "currentColor" : "none"} />
-                                </button>
-                                <button 
-                                    onClick={(e) => handleFavorite(e, song)}
-                                    className={`p-1.5 rounded-full transition-colors ${isFavorited ? "text-amber-500 hover:text-amber-600 bg-amber-50" : "text-[var(--muted)] hover:text-[var(--brand)] hover:bg-[var(--hover-bg)]"}`}
-                                    title={isFavorited ? "取消收藏" : "收藏"}>
-                                    <Star size={16} fill={isFavorited ? "currentColor" : "none"} />
-                                </button>
                                 {song.allow_download && (
                                     <a 
                                         href={`${song.audio_url}`} 
@@ -217,21 +290,24 @@ export function SongList({ songs, showAlbum = true }: SongListProps) {
                                 )}
                             </>
                         )}
-                        {/* Add to Presentation */}
-                        {presentationItems.some(item => item.id === song.id) ? (
-                            <button
-                                className="p-1.5 text-green-500 bg-green-50 dark:bg-green-900/20 rounded-full cursor-default"
-                                title="已加入演示列表">
-                                <CheckIcon size={16} />
-                            </button>
-                        ) : (
-                            <button 
-                                onClick={(e) => handleAddToPresentation(e, song)}
-                                className="p-1.5 text-[var(--muted)] hover:text-[var(--brand)] hover:bg-[var(--hover-bg)] rounded-full transition-colors"
-                                title="加入演示列表">
-                                <PlusIcon size={16} />
-                            </button>
-                        )}
+                        <button 
+                            onClick={(e) => openAddToPlaylist(e, song)}
+                            className="p-1.5 text-[var(--muted)] hover:text-[var(--brand)] hover:bg-[var(--hover-bg)] rounded-full transition-colors" 
+                            title="添加到歌单">
+                            <ListMusic size={16} />
+                        </button>
+                        <button 
+                            onClick={(e) => handleLike(e, song)}
+                            className={`p-1.5 rounded-full transition-colors ${isLiked ? "text-red-500 hover:text-red-600 bg-red-50" : "text-[var(--muted)] hover:text-[var(--brand)] hover:bg-[var(--hover-bg)]"}`}
+                            title={isLiked ? "取消点赞" : "点赞"}>
+                            <Heart size={16} fill={isLiked ? "currentColor" : "none"} />
+                        </button>
+                        <button 
+                            onClick={(e) => handleFavorite(e, song)}
+                            className={`p-1.5 rounded-full transition-colors ${isFavorited ? "text-amber-500 hover:text-amber-600 bg-amber-50" : "text-[var(--muted)] hover:text-[var(--brand)] hover:bg-[var(--hover-bg)]"}`}
+                            title={isFavorited ? "取消收藏" : "收藏"}>
+                            <Star size={16} fill={isFavorited ? "currentColor" : "none"} />
+                        </button>
                     </div>
                   </div>
                 </td>

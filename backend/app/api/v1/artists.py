@@ -4,8 +4,8 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from typing import Optional
 from app.core.database import get_db
-from app.models.models import Artist, Album, Song
-from app.schemas.schemas import ArtistOut, PaginationMeta
+from app.models.models import Artist, Album, Song, Sheet, SheetStatus, Video
+from app.schemas.schemas import ArtistOut, PaginationMeta, SongListItem, SheetOut, VideoOut, AlbumOut
 from app.utils.ids import parse_uuid
 
 router = APIRouter(prefix="/artists", tags=["音乐人"])
@@ -77,16 +77,15 @@ async def get_artist(slug: str, db: AsyncSession = Depends(get_db)):
     if not artist:
         raise HTTPException(status_code=404, detail="音乐人不存在")
 
-    # 专辑
     albums_q = await db.execute(
         select(Album)
         .where(Album.artist_id == artist.id)
         .order_by(Album.created_at.desc())
         .limit(20)
+        .options(selectinload(Album.artist))
     )
     albums = albums_q.scalars().all()
 
-    # 歌曲计数
     song_count = (
         await db.execute(
             select(func.count()).where(
@@ -95,10 +94,51 @@ async def get_artist(slug: str, db: AsyncSession = Depends(get_db)):
         )
     ).scalar_one()
 
+    album_count = (
+        await db.execute(select(func.count()).where(Album.artist_id == artist.id))
+    ).scalar_one()
+
+    video_rows = (
+        await db.execute(
+            select(Video)
+            .where(Video.artist_id == artist.id, Video.is_active == True)
+            .order_by(Video.recommend_weight.desc(), Video.created_at.desc())
+            .limit(12)
+            .options(selectinload(Video.artist))
+        )
+    ).scalars().all()
+
+    sheet_rows = (
+        await db.execute(
+            select(Sheet)
+            .join(Song, Sheet.song_id == Song.id)
+            .where(
+                Song.artist_id == artist.id,
+                Sheet.status == SheetStatus.approved,
+            )
+            .order_by(Sheet.view_count.desc(), Sheet.created_at.desc())
+            .limit(12)
+            .options(selectinload(Sheet.song))
+        )
+    ).scalars().all()
+
+    top_song_rows = (
+        await db.execute(
+            select(Song)
+            .where(Song.artist_id == artist.id, Song.is_active == True)
+            .order_by(Song.play_count.desc(), Song.created_at.desc())
+            .limit(20)
+            .options(selectinload(Song.artist), selectinload(Song.album))
+        )
+    ).scalars().all()
+
     data = ArtistOut.model_validate(artist).model_dump()
     data["song_count"] = song_count
-    data["albums"] = [
-        {"id": a.id, "title": a.title, "cover_url": a.cover_url, "is_ep": a.is_ep}
-        for a in albums
-    ]
+    data["album_count"] = album_count
+    data["video_count"] = len(video_rows)
+    data["sheet_count"] = len(sheet_rows)
+    data["albums"] = [AlbumOut.model_validate(a).model_dump() for a in albums]
+    data["top_songs"] = [SongListItem.model_validate(song).model_dump() for song in top_song_rows]
+    data["videos"] = [VideoOut.model_validate(video).model_dump() for video in video_rows]
+    data["sheets"] = [SheetOut.model_validate(sheet).model_dump() for sheet in sheet_rows]
     return data

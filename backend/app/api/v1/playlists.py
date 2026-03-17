@@ -5,11 +5,29 @@ from sqlalchemy.orm import selectinload
 from typing import Optional
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_current_user_optional
-from app.models.models import Playlist, PlaylistSong, Song
+from app.models.models import Playlist, PlaylistSong, Song, PlaylistStatus
 from app.schemas.schemas import PlaylistCreate, PlaylistOut, PlaylistDetail, SongListItem, PaginationMeta
 from app.utils.ids import parse_uuid
 
 router = APIRouter(prefix="/playlists", tags=["歌单"])
+
+
+def _serialize_playlist(playlist: Playlist) -> dict:
+    return {
+        "id": playlist.id,
+        "title": playlist.title,
+        "cover_url": playlist.cover_url,
+        "description": playlist.description,
+        "is_official": playlist.is_official,
+        "date_label": playlist.date_label,
+        "recommend_weight": playlist.recommend_weight,
+        "creator_id": playlist.creator_id,
+        "play_count": playlist.play_count,
+        "like_count": playlist.like_count,
+        "status": playlist.status.value if hasattr(playlist.status, "value") else (playlist.status or "pending"),
+        "audit_remark": playlist.audit_remark,
+        "created_at": playlist.created_at,
+    }
 
 
 @router.get("/my")
@@ -27,7 +45,7 @@ async def list_my_playlists(
     
     items = []
     for p in playlists:
-        d = PlaylistOut.model_validate(p).model_dump()
+        d = _serialize_playlist(p)
         song_count = (await db.execute(
             select(func.count()).where(PlaylistSong.playlist_id == p.id)
         )).scalar_one()
@@ -65,7 +83,9 @@ async def submit_playlist(
 
 @router.get("")
 async def list_playlists(
+    q: Optional[str] = Query(None),
     is_official: Optional[bool] = Query(None),
+    sort: str = Query("recommended"),
     skip: int = 0, limit: int = Query(20, le=100),
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user_optional),
@@ -87,14 +107,27 @@ async def list_playlists(
         else:
             query = query.where(Playlist.status == "approved")
 
-    query = query.order_by(Playlist.recommend_weight.desc(), Playlist.created_at.desc())
+    if q:
+        query = query.where(
+            or_(
+                Playlist.title.ilike(f"%{q}%"),
+                Playlist.description.ilike(f"%{q}%"),
+            )
+        )
+
+    if sort == "popular":
+        query = query.order_by(Playlist.play_count.desc(), Playlist.created_at.desc())
+    elif sort == "latest":
+        query = query.order_by(Playlist.created_at.desc())
+    else:
+        query = query.order_by(Playlist.recommend_weight.desc(), Playlist.created_at.desc())
 
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
     playlists = (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
     items = []
     for p in playlists:
-        d = PlaylistOut.model_validate(p).model_dump()
+        d = _serialize_playlist(p)
         song_count = (await db.execute(
             select(func.count()).where(PlaylistSong.playlist_id == p.id)
         )).scalar_one()
@@ -121,7 +154,7 @@ async def get_playlist(playlist_id: str, db: AsyncSession = Depends(get_db)):
     if not playlist:
         raise HTTPException(status_code=404, detail="歌单不存在")
 
-    data = PlaylistOut.model_validate(playlist).model_dump()
+    data = _serialize_playlist(playlist)
     data["songs"] = []
     for ps in sorted(playlist.songs, key=lambda x: x.order_idx):
         s = ps.song
@@ -151,6 +184,15 @@ async def create_playlist(
     user=Depends(get_current_user),
 ):
     playlist_data = data.model_dump(exclude={"songs"})
+    status_value = playlist_data.get("status")
+    if status_value:
+        try:
+            playlist_data["status"] = PlaylistStatus(status_value)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="无效的歌单状态") from exc
+    else:
+        playlist_data["status"] = PlaylistStatus.pending
+
     playlist = Playlist(
         **playlist_data,
         creator_id=user.id,
@@ -176,7 +218,7 @@ async def create_playlist(
         # But here we return PlaylistOut. 
         # The frontend will probably refetch the list anyway.
     
-    return PlaylistOut.model_validate(playlist)
+    return PlaylistOut.model_validate(_serialize_playlist(playlist))
 
 
 @router.post("/{playlist_id}/songs/{song_id}")

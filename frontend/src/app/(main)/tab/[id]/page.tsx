@@ -3,8 +3,11 @@
 import useSWR from "swr";
 import { fetcher, Sheet, api } from "@/lib/api";
 import Link from "next/link";
-import { ArrowLeftIcon, DownloadIcon, HeartIcon, ListMusicIcon, SmartphoneIcon, MonitorIcon, CheckIcon } from "lucide-react";
+import { ArrowLeftIcon, DownloadIcon, HeartIcon, ListMusicIcon, SmartphoneIcon, MonitorIcon, CheckIcon, BookOpenIcon } from "lucide-react";
 import { useState } from "react";
+import { AddToPlaylistModal } from "@/components/songs/AddToPlaylistModal";
+import { toast } from "react-hot-toast";
+import { PresentationPanel } from "@/components/presentation/PresentationPanel";
 
 export default function SheetDetailPage({ params }: { params: { id: string } }) {
   const { id } = params;
@@ -12,6 +15,7 @@ export default function SheetDetailPage({ params }: { params: { id: string } }) 
   const [favoriteLoading, setFavoriteLoading] = useState(false);
   const [favoriteDone, setFavoriteDone] = useState(false);
   const [favoriteError, setFavoriteError] = useState("");
+  const [songbookOpen, setSongbookOpen] = useState(false);
 
   if (isLoading) return (
     <div className="animate-pulse space-y-6">
@@ -26,6 +30,18 @@ export default function SheetDetailPage({ params }: { params: { id: string } }) 
   const pageUrls = sheet.file_urls?.map((f) => f.url) || (sheet.file_url ? [sheet.file_url] : []);
   const firstFile = pageUrls[0];
   const presentationUrl = `/presentation?songs=${encodeURIComponent(JSON.stringify([{ id: songId }]))}`;
+  const songForSongbook = sheet.song || {
+    id: songId,
+    title: sheet.title,
+    artist_name: sheet.song?.artist_name || "未知歌手",
+    play_count: 0,
+    like_count: 0,
+    share_count: 0,
+    has_audio: false,
+    has_sheet: true,
+    has_lrc: false,
+    has_lyrics_text: false,
+  };
 
   const addFavorite = async () => {
     setFavoriteLoading(true);
@@ -87,13 +103,21 @@ export default function SheetDetailPage({ params }: { params: { id: string } }) 
             type="button"
             className="btn-ghost text-sm flex items-center gap-2 border border-[var(--border)]"
             onClick={() => {
-              if (navigator.clipboard) {
-                void navigator.clipboard.writeText(window.location.href);
-              }
+              if (!navigator.clipboard) return;
+              void navigator.clipboard.writeText(window.location.href);
+              toast.success("链接已复制，可在手机打开");
             }}
           >
             <SmartphoneIcon size={16} />
             手机看谱
+          </button>
+          <button
+            type="button"
+            className="btn-ghost text-sm flex items-center gap-2 border border-[var(--border)]"
+            onClick={() => setSongbookOpen(true)}
+          >
+            <BookOpenIcon size={16} />
+            加入歌本
           </button>
         </div>
       </div>
@@ -116,6 +140,9 @@ export default function SheetDetailPage({ params }: { params: { id: string } }) 
           <div className="text-center py-20 text-[var(--muted)]">暂无歌谱图片</div>
         )}
       </div>
+
+      <AddToPlaylistModal song={songForSongbook} isOpen={songbookOpen} onClose={() => setSongbookOpen(false)} />
+      <PresentationPanel />
     </div>
   );
 }

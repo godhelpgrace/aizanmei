@@ -6,6 +6,7 @@ from typing import Optional
 from app.core.database import get_db
 from app.models.models import Song, Album, Artist, Sheet, SheetStatus, Video, Playlist
 from app.schemas.schemas import SongListItem, AlbumOut, ArtistOut, SheetOut, VideoOut, PlaylistOut
+from app.api.v1.playlists import _serialize_playlist
 
 router = APIRouter(prefix="/search", tags=["搜索"])
 
@@ -68,6 +69,6 @@ async def search(
             .where(Playlist.title.ilike(f"%{q}%"), Playlist.is_active == True)
             .limit(limit)
         )).scalars().all()
-        result["playlists"] = [PlaylistOut.model_validate(p).model_dump() for p in rows]
+        result["playlists"] = [PlaylistOut.model_validate(_serialize_playlist(p)).model_dump() for p in rows]
 
     return result

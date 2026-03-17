@@ -29,11 +29,12 @@ export function AddToPlaylistModal({ song, isOpen, onClose }: AddToPlaylistModal
   const fetchPlaylists = async () => {
     setLoading(true);
     try {
-      const res = await api.get<{ items: Playlist[] }>('/playlists/my');
-      setPlaylists(res.items);
+      const res = await api.get<{ items?: Playlist[] } | Playlist[]>("/playlists/my");
+      const items = Array.isArray(res) ? res : (res.items || []);
+      setPlaylists(items);
     } catch (error) {
       console.error(error);
-      toast.error('获取歌单失败');
+      toast.error("获取歌单失败，请先登录后再试");
     } finally {
       setLoading(false);
     }
@@ -42,41 +43,38 @@ export function AddToPlaylistModal({ song, isOpen, onClose }: AddToPlaylistModal
   const handleConfirm = async () => {
     if (!song) return;
 
-    setLoading(true); // Add loading state to prevent double clicks
+    setLoading(true);
 
-    // Case 1: Create new playlist
     if (newPlaylistTitle.trim()) {
       try {
-        // Create playlist
-        await api.post<Playlist>('/playlists', { 
-            title: newPlaylistTitle,
-            songs: [song.id], // Directly add song during creation
-            status: "pending" // Default to pending/public or let backend decide
+        const created = await api.post<Playlist>("/playlists", { 
+            title: newPlaylistTitle.trim(),
         });
-        toast.success('已创建歌单并添加歌曲');
+        await api.post<{ message: string }>(`/playlists/${created.id}/songs/${song.id}`);
+        toast.success("已创建歌单并添加歌曲");
+        await fetchPlaylists();
         onClose();
       } catch (error) {
         console.error(error);
-        toast.error('创建失败');
+        toast.error(error instanceof Error ? error.message : "创建失败");
       } finally {
         setLoading(false);
       }
       return;
     }
 
-    // Case 2: Add to existing playlist
     if (selectedPlaylistId) {
       try {
         const res = await api.post<{ message: string }>(`/playlists/${selectedPlaylistId}/songs/${song.id}`);
-        if (res.message === '已在歌单中') {
-          toast('歌曲已在歌单中', { icon: 'ℹ️' });
+        if (res.message === "已在歌单中") {
+          toast("歌曲已在歌单中", { icon: "ℹ️" });
         } else {
-          toast.success('已添加到歌单');
+          toast.success("已添加到歌单");
           onClose();
         }
       } catch (error) {
         console.error(error);
-        toast.error('添加失败');
+        toast.error(error instanceof Error ? error.message : "添加失败");
       } finally {
         setLoading(false);
       }
@@ -126,7 +124,7 @@ export function AddToPlaylistModal({ song, isOpen, onClose }: AddToPlaylistModal
                         className="w-full appearance-none bg-white dark:bg-black/20 border border-gray-300 dark:border-white/10 rounded px-4 py-2.5 text-base focus:outline-none focus:border-[var(--brand)] transition-colors cursor-pointer"
                         disabled={loading}
                     >
-                        <option value="">-- 添加新歌单 --</option>
+                        <option value="">-- 选择已有歌单或新建 --</option>
                         {playlists.map(p => (
                             <option key={p.id} value={p.id}>{p.title}</option>
                         ))}

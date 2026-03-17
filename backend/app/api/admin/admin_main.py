@@ -11,7 +11,7 @@ from app.models.models import (
     User, Song, Album, Artist, Sheet, SheetStatus, Video,
     Playlist, PlayHistory, OperationLog, Feedback, UserRole
 )
-from app.schemas.schemas import UserOut, SongOut, AlbumOut, ArtistOut, SheetOut, AdminStats, AlbumUpdate
+from app.schemas.schemas import UserOut, SongOut, AlbumOut, ArtistOut, SheetOut, AdminStats, AlbumUpdate, SongUpdate
 
 from app.storage.minio_client import delete_file, delete_file_async
 from urllib.parse import urlparse
@@ -307,6 +307,29 @@ async def admin_get_song_details(
     data["lyrics_text"] = song.lyrics_text
     data["sheets"] = [SheetOut.model_validate(s).model_dump(exclude={"song"}) for s in song.sheets]
     return data
+
+
+@router.patch("/songs/{song_id}")
+async def admin_update_song(
+    song_id: str,
+    song_in: SongUpdate,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_editor),
+):
+    song = (await db.execute(select(Song).where(Song.id == song_id))).scalar_one_or_none()
+    if not song:
+        raise HTTPException(404, "歌曲不存在")
+
+    update_data = song_in.model_dump(exclude_unset=True)
+    if "tags" in update_data and update_data["tags"] is not None:
+        update_data["tags"] = [tag.strip() for tag in update_data["tags"] if tag and tag.strip()]
+
+    for field, value in update_data.items():
+        setattr(song, field, value)
+
+    await db.commit()
+    await _log(db, admin, "update_song", "song", song_id)
+    return SongOut.model_validate(song)
 
 
 @router.patch("/albums/{album_id}")

@@ -1,12 +1,12 @@
 "use client";
 
 import useSWR from "swr";
-import { Album, Artist, fetcher, Playlist, SongListItem } from "@/lib/api";
+import { Album, Artist, fetcher, Playlist, SongListItem, Video as VideoItem } from "@/lib/api";
 import { AlbumCard, ArtistCard, PlaylistCard } from "@/components/ui/Cards";
 import { SongList } from "@/components/songs/SongList";
 import { SafeImage } from "@/components/ui/SafeImage";
 import Link from "next/link";
-import { ChevronRight, Music2, BookOpen, ListMusic, TrendingUp, Video, Play } from "lucide-react";
+import { ChevronRight, Music2, BookOpen, ListMusic, TrendingUp, Video as VideoIcon, Play } from "lucide-react";
 import { usePlayerStore } from "@/stores/playerStore";
 
 interface HomeData {
@@ -14,6 +14,10 @@ interface HomeData {
   featured_albums: Album[];
   featured_artists: Artist[];
   featured_playlists: Playlist[];
+  recommended_songs: SongListItem[];
+  ep_releases: Album[];
+  hot_new_songs: SongListItem[];
+  featured_videos: VideoItem[];
 }
 
 /* ── 分区标题 ── */
@@ -36,7 +40,7 @@ const NAV_ENTRIES = [
   { href: "/tab",    icon: BookOpen,   label: "歌谱",   color: "from-emerald-500/20 to-emerald-600/10" },
   { href: "/box",    icon: ListMusic,  label: "歌单",   color: "from-purple-500/20 to-purple-600/10" },
   { href: "/top",    icon: TrendingUp, label: "排行榜", color: "from-rose-500/20 to-rose-600/10" },
-  { href: "/video",  icon: Video,      label: "视频",   color: "from-sky-500/20 to-sky-600/10" },
+  { href: "/video",  icon: VideoIcon,  label: "视频",   color: "from-sky-500/20 to-sky-600/10" },
 ];
 
 /* ── 排行榜条目 ── */
@@ -72,6 +76,29 @@ function RankItem({ song, rank }: { song: SongListItem; rank: number }) {
   );
 }
 
+function VideoCard({ video }: { video: VideoItem }) {
+  return (
+    <Link href={`/video/${video.id}`} className="group block">
+      <div className="relative aspect-video rounded-2xl overflow-hidden shadow-md">
+        <SafeImage
+          src={video.thumbnail_url || "/defaults/album-cover.svg"}
+          alt={video.title}
+          fill
+          className="object-cover group-hover:scale-105 transition-transform duration-300"
+          fallback="/defaults/album-cover.svg"
+        />
+        <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+          <div className="w-12 h-12 rounded-full bg-black/60 flex items-center justify-center">
+            <Play size={18} fill="white" className="text-white ml-0.5" />
+          </div>
+        </div>
+      </div>
+      <p className="mt-2 text-sm font-medium line-clamp-2">{video.title}</p>
+      <p className="text-xs text-[var(--muted)] mt-1">{video.category || "精选视频"}</p>
+    </Link>
+  );
+}
+
 /* ── 骨架屏 ── */
 function SkeletonSection({ rows = 4 }: { rows?: number }) {
   return (
@@ -95,7 +122,16 @@ export default function DiscoverPage() {
   const { data: homeData, isLoading: homeLoading } = useSWR<HomeData>("/home", fetcher);
   const { data: rankData, isLoading: rankLoading } = useSWR<SongListItem[]>("/rankings/songs/today?limit=10", fetcher);
 
-  const { new_songs = [], featured_albums = [], featured_artists = [], featured_playlists = [] } = homeData || {};
+  const {
+    new_songs = [],
+    featured_albums = [],
+    featured_artists = [],
+    featured_playlists = [],
+    recommended_songs = [],
+    ep_releases = [],
+    hot_new_songs = [],
+    featured_videos = [],
+  } = homeData || {};
   const rankSongs: SongListItem[] = rankData || [];
 
   return (
@@ -207,6 +243,45 @@ export default function DiscoverPage() {
         </section>
       )}
 
+      {(homeLoading || ep_releases.length > 0) && (
+        <section>
+          <SectionHeader title="EP 首发" href="/album" />
+          {homeLoading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 animate-pulse">
+              {[...Array(6)].map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="aspect-square bg-[var(--card-bg)] rounded-xl" />
+                  <div className="h-3 bg-[var(--card-bg)] rounded w-3/4" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+              {ep_releases.slice(0, 6).map((album) => (
+                <AlbumCard key={album.id} album={album} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {(homeLoading || recommended_songs.length > 0 || hot_new_songs.length > 0) && (
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div>
+            <SectionHeader title="推荐歌曲" href="/song?sort=popular" />
+            <div className="glass-card rounded-2xl overflow-hidden">
+              {homeLoading ? <SkeletonSection rows={6} /> : <SongList songs={recommended_songs.slice(0, 6)} showAlbum={false} />}
+            </div>
+          </div>
+          <div>
+            <SectionHeader title="热门新歌" href="/song?sort=newest" />
+            <div className="glass-card rounded-2xl overflow-hidden">
+              {homeLoading ? <SkeletonSection rows={6} /> : <SongList songs={hot_new_songs.slice(0, 6)} showAlbum={false} />}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* ── 热门歌手 ── */}
       {(homeLoading || featured_artists.length > 0) && (
         <section>
@@ -247,6 +322,28 @@ export default function DiscoverPage() {
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {featured_playlists.slice(0, 5).map((pl) => (
                 <PlaylistCard key={pl.id} playlist={pl} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {(homeLoading || featured_videos.length > 0) && (
+        <section>
+          <SectionHeader title="精选视频" href="/video" />
+          {homeLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="aspect-video bg-[var(--card-bg)] rounded-xl" />
+                  <div className="h-3 bg-[var(--card-bg)] rounded w-3/4" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {featured_videos.slice(0, 4).map((video) => (
+                <VideoCard key={video.id} video={video} />
               ))}
             </div>
           )}

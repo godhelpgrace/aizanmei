@@ -139,7 +139,10 @@ export function PresentationPanel() {
           <div className="text-xs font-bold text-slate-500 mb-2">默认演示模式</div>
           <div className="flex bg-slate-100 rounded p-1 gap-1">
             <button
-              onClick={() => setDefaultMode("sheet")}
+              onClick={() => {
+                setDefaultMode("sheet");
+                setSettingsOpen(false);
+              }}
               className={`flex-1 text-xs py-1.5 px-3 rounded transition-all ${
                 defaultMode === "sheet" ? "bg-white text-violet-600 shadow-sm font-semibold" : "text-slate-500 hover:bg-black/5"
               }`}
@@ -147,7 +150,10 @@ export function PresentationPanel() {
               歌谱
             </button>
             <button
-              onClick={() => setDefaultMode("lyrics")}
+              onClick={() => {
+                setDefaultMode("lyrics");
+                setSettingsOpen(false);
+              }}
               className={`flex-1 text-xs py-1.5 px-3 rounded transition-all ${
                 defaultMode === "lyrics" ? "bg-white text-violet-600 shadow-sm font-semibold" : "text-slate-500 hover:bg-black/5"
               }`}

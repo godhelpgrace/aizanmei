@@ -89,6 +89,7 @@ const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2;
 
 const STORAGE_TRANSFORMS = "presentation_sheet_transforms";
+const STORAGE_LOCKS = "presentation_sheet_locks";
 const STORAGE_BG = "presentation_bg";
 const STORAGE_GLASS_OPACITY = "glass_opacity";
 const STORAGE_GLOBAL_MODE = "presentation_global_mode";
@@ -128,6 +129,17 @@ function parseStoredTransforms(raw: string | null): Record<string, SheetTransfor
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as Record<string, SheetTransformState>;
+    if (!parsed || typeof parsed !== "object") return {};
+    return parsed;
+  } catch {
+    return {};
+  }
+}
+
+function parseStoredLocks(raw: string | null): Record<string, boolean> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, boolean>;
     if (!parsed || typeof parsed !== "object") return {};
     return parsed;
   } catch {
@@ -208,8 +220,6 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
     setPage,
     setTotalPages,
     showControls,
-    isLocked,
-    setIsLocked,
     mode,
     setMode,
   } = usePresentationStore();
@@ -261,6 +271,7 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
   }, [presentationData?.lrc, presentationData?.slides, song.title]);
 
   const [transformsBySong, setTransformsBySong] = useState<Record<string, SheetTransformState>>({});
+  const [lockedBySong, setLockedBySong] = useState<Record<string, boolean>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [glassOpacity, setGlassOpacity] = useState(65);
@@ -281,6 +292,7 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
     if (typeof window === "undefined") return;
 
     setTransformsBySong(parseStoredTransforms(localStorage.getItem(STORAGE_TRANSFORMS)));
+    setLockedBySong(parseStoredLocks(localStorage.getItem(STORAGE_LOCKS)));
     setBgSource(parseStoredBackground(localStorage.getItem(STORAGE_BG)));
 
     const storedOpacity = Number.parseInt(localStorage.getItem(STORAGE_GLASS_OPACITY) || "", 10);
@@ -310,6 +322,11 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
   const persistTransforms = useCallback((next: Record<string, SheetTransformState>) => {
     if (typeof window === "undefined") return;
     localStorage.setItem(STORAGE_TRANSFORMS, JSON.stringify(next));
+  }, []);
+
+  const persistLocks = useCallback((next: Record<string, boolean>) => {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(STORAGE_LOCKS, JSON.stringify(next));
   }, []);
 
   useEffect(() => {
@@ -367,6 +384,7 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
   const currentFile = pages[currentPage];
   const activeHalf: HalfKey = currentPage % 2 === 0 ? "top" : "bottom";
   const transforms = transformsBySong[song.id] || defaultTransformState();
+  const isLocked = Boolean(lockedBySong[song.id]);
   const activeTransform = transforms[activeHalf];
   const offset = activeTransform.offsetVh;
   const zoom = activeTransform.zoom;
@@ -400,6 +418,14 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
       return next;
     });
   }, [activeHalf, effectiveMode, hydrated, isLocked, persistTransforms, song.id]);
+
+  const toggleSongLock = useCallback(() => {
+    setLockedBySong((prev) => {
+      const next = { ...prev, [song.id]: !prev[song.id] };
+      if (hydrated) persistLocks(next);
+      return next;
+    });
+  }, [hydrated, persistLocks, song.id]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -576,11 +602,10 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
                     <div
                       style={{
                         fontSize: `${titleSize}px`,
-                        border: "2px solid #ff3b30",
-                        borderRadius: 6,
                         padding: "8px 22px",
                         letterSpacing: 1,
                         display: "inline-block",
+                        fontWeight: 900,
                       }}
                     >
                       {title}
@@ -649,6 +674,10 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
           className={buttonClass}
           onClick={() => {
             if (isFullscreen()) void toggleFullscreen();
+            if (window.history.length > 1) {
+              router.back();
+              return;
+            }
             router.push("/tab");
           }}
         >
@@ -935,8 +964,8 @@ export function SheetDisplay({ song }: SheetDisplayProps) {
 
           <button
             className={`${buttonClass} ${isLocked ? "bg-red-500/50 border-red-500/80 hover:bg-red-500/60" : ""}`}
-            onClick={() => setIsLocked(!isLocked)}
-            title="锁定后禁止调整"
+            onClick={toggleSongLock}
+            title="仅锁定当前歌曲的偏移和缩放"
           >
             {isLocked ? <LockIcon size={14} /> : <UnlockIcon size={14} />}
             {isLocked ? "已锁定" : "锁定"}

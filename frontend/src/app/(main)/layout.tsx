@@ -1,7 +1,6 @@
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Player } from "@/components/player/Player";
-import { PresentationPanel } from "@/components/presentation/PresentationPanel";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -12,7 +11,6 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       </main>
       <Footer />
       <Player />
-      <PresentationPanel />
     </div>
   );
 }

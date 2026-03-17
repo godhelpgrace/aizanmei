@@ -9,17 +9,19 @@ import { MinusIcon, PlusIcon } from "lucide-react";
 
 interface LyricsViewerProps {
   lrcUrl?: string;
+  lyricsLrc?: string;
   lyricsText?: string;
   songId: string;
   songTitle?: string;
   className?: string;
 }
 
-export function LyricsViewer({ lrcUrl, lyricsText, songId, songTitle = "", className = "" }: LyricsViewerProps) {
+export function LyricsViewer({ lrcUrl, lyricsLrc, lyricsText, songId, songTitle = "", className = "" }: LyricsViewerProps) {
   const { currentTime, currentSong } = usePlayerStore();
   const isCurrent = currentSong()?.id === songId;
   const containerRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLDivElement>(null);
+  const [generatedLrcUrl, setGeneratedLrcUrl] = useState("");
 
   // Fetch LRC file
   const { data: lrcContent } = useSWR<string>(
@@ -33,12 +35,25 @@ export function LyricsViewer({ lrcUrl, lyricsText, songId, songTitle = "", class
   const [lines, setLines] = useState<LrcLine[]>([]);
   const [viewMode, setViewMode] = useState<"lrc" | "text">("lrc");
   const [fontScale, setFontScale] = useState(1);
+  const effectiveLrcContent = lrcContent || lyricsLrc || "";
+  const effectiveLrcUrl = lrcUrl || generatedLrcUrl;
 
   useEffect(() => {
-    if (lrcContent) {
-      setLines(parseLrc(lrcContent));
+    if (!lyricsLrc || lrcUrl || typeof window === "undefined") {
+      setGeneratedLrcUrl("");
+      return;
     }
-  }, [lrcContent]);
+    const blob = new Blob([lyricsLrc], { type: "text/plain;charset=utf-8" });
+    const objectUrl = window.URL.createObjectURL(blob);
+    setGeneratedLrcUrl(objectUrl);
+    return () => window.URL.revokeObjectURL(objectUrl);
+  }, [lrcUrl, lyricsLrc]);
+
+  useEffect(() => {
+    if (effectiveLrcContent) {
+      setLines(parseLrc(effectiveLrcContent));
+    }
+  }, [effectiveLrcContent]);
 
   const activeIdx = isCurrent && lines.length > 0 ? getActiveLrcIndex(lines, currentTime) : -1;
 
@@ -49,7 +64,7 @@ export function LyricsViewer({ lrcUrl, lyricsText, songId, songTitle = "", class
     }
   }, [activeIdx]);
 
-  if (!lrcUrl && !lyricsText) {
+  if (!effectiveLrcUrl && !lyricsText && !lyricsLrc) {
     return (
       <div className="text-center py-12 text-[var(--muted)]">
         暂无歌词
@@ -61,7 +76,7 @@ export function LyricsViewer({ lrcUrl, lyricsText, songId, songTitle = "", class
     <div className={`space-y-4 ${className}`}>
       {/* Mode switcher */}
       <div className="flex flex-wrap items-center gap-2">
-        {lrcUrl && lyricsText && (
+        {effectiveLrcUrl && lyricsText && (
           <>
             <button onClick={() => setViewMode("lrc")}
               className={`px-3 py-1 rounded-full text-sm ${viewMode === "lrc" ? "bg-[var(--brand)] text-white" : "text-[var(--muted)]"}`}>
@@ -89,9 +104,9 @@ export function LyricsViewer({ lrcUrl, lyricsText, songId, songTitle = "", class
         >
           <PlusIcon size={14} className="inline mr-1" /> A+
         </button>
-        {lrcUrl && (
+        {effectiveLrcUrl && (
           <a
-            href={lrcUrl}
+            href={effectiveLrcUrl}
             download={`${songTitle || songId}.lrc`}
             className="px-2.5 py-1 rounded-full text-xs border border-[var(--border)] hover:border-[var(--brand)]"
           >
