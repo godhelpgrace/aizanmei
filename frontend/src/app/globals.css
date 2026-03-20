@@ -1,0 +1,148 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Theme Variables ─────────────────────────────────────────── */
+:root {
+  /* Light mode - warm parchment feel */
+  --background: #faf8f4;
+  --foreground: #1a1a1a;
+  --card-bg: #ffffff;
+  --card-border: #e2d9cc;
+  --border: #e2d9cc;
+  --muted: #5a5a5a;
+  --subtle: #8a8278;
+  --brand: #C9A84C;
+  --brand-hover: #9A7030;
+  --player-bg: rgba(255, 253, 248, 0.98);
+  --nav-bg: rgba(255, 252, 246, 0.96);
+  --input-bg: #f4f1ec;
+  --hover-bg: rgba(0, 0, 0, 0.04);
+}
+
+.dark {
+  --background: #121212;
+  --foreground: #ededed;
+  --card-bg: #1e1e1e;
+  --card-border: #2d2d2d;
+  --border: #2d2d2d;
+  --muted: #9ca3af;
+  --subtle: #6b7280;
+  --brand: #C9A84C;
+  --brand-hover: #F0D080;
+  --player-bg: rgba(24, 24, 24, 0.97);
+  --nav-bg: rgba(18, 18, 18, 0.9);
+  --input-bg: rgba(255,255,255,0.06);
+  --hover-bg: rgba(255, 255, 255, 0.06);
+}
+
+/* ── Base ────────────────────────────────────────────────────── */
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: "Inter", "PingFang SC", system-ui, sans-serif;
+  transition: background-color 0.25s, color 0.25s;
+}
+
+/* Light mode subtle warmth */
+:root body {
+  background-image: radial-gradient(
+    ellipse at 15% 0%,
+    rgba(201, 168, 76, 0.06) 0%,
+    transparent 40%
+  );
+}
+
+/* ── Scrollbar ───────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* ── Utilities ───────────────────────────────────────────────── */
+@layer utilities {
+  .text-balance { text-wrap: balance; }
+  .card-bg { background-color: var(--card-bg); }
+  .border-theme { border-color: var(--border); }
+  .text-muted { color: var(--muted); }
+  .text-subtle { color: var(--subtle); }
+  .bg-nav { background-color: var(--nav-bg); }
+  .bg-player { background-color: var(--player-bg); }
+  .bg-input { background-color: var(--input-bg); }
+  .bg-hover { background-color: var(--hover-bg); }
+
+  /* Brand gradient button */
+  .btn-brand {
+    @apply inline-flex items-center justify-center px-6 py-2.5 rounded-full font-semibold
+           text-white transition-all duration-200 hover:opacity-90 hover:scale-[1.02] active:scale-95;
+    background: linear-gradient(135deg, #C9A84C, #9A7030);
+    box-shadow: 0 4px 15px rgba(201, 168, 76, 0.3);
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center px-4 py-2 rounded-lg
+           transition-all duration-150;
+    color: var(--foreground);
+  }
+  .btn-ghost:hover {
+    background-color: var(--hover-bg);
+  }
+
+  /* Standard card */
+  .theme-card {
+    background-color: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+  }
+
+  /* Glass card (used in presentation overlay / used for auth pages only now) */
+  .glass-card {
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    background: rgba(255,255,255,0.88);
+    border: 1px solid var(--border);
+    box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  }
+  .dark .glass-card {
+    background: rgba(0,0,0,0.45);
+    border: 1px solid rgba(255,255,255,0.1);
+    box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+  }
+
+  /* Song resource badge */
+  .badge-complete { @apply text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400; }
+  .badge-basic    { @apply text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400; }
+  .badge-partial  { @apply text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400; }
+
+  /* Fade-in animation */
+  .animate-fade-in {
+    animation: fadeIn 0.3s ease-out;
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Form inputs (light/dark adaptive) ──────────────────────── */
+/* Any element using bg-input class will adapt */
+input, select, textarea {
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+/* ── Range input (player progress/volume) ────────────────────── */
+input[type="range"] {
+  -webkit-appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: var(--brand);
+  cursor: pointer;
+}
